@@ -4,7 +4,7 @@
 UTILITY_NAME="NeXdocMan"
 SCRIPT_FILE_NAME=$(basename "$0")
 SCRIPT_NAME=$(basename "$0" .sh)
-VERSION="v3.2"
+VERSION="v3.3"
 UTILITY_DIR=${UTILITY_DIR:-"$(dirname "$(realpath "$0")")"}
 LOG_DIR="/var/log/$UTILITY_NAME"
 LOG_FILE="$LOG_DIR/${SCRIPT_NAME}.log"
@@ -28,6 +28,7 @@ LOGPRUNE_MAX_AGE_DAYS=7
 ENABLE_AUTO_IMAGE_UPDATE=false
 IMAGE_UPDATE_CRON="0 4 * * 0"
 EXCLUDE_CONTAINERS=""
+ENABLE_PLATFORM_CHECK=true
 
 if [ -f "$CFG_FILE" ]; then
     source "$CFG_FILE"
@@ -235,6 +236,13 @@ IMAGE_UPDATE_CRON="$IMAGE_UPDATE_CRON"
 # exclude from automated updates. Uncomment and define to activate.
 # Example: EXCLUDE_CONTAINERS="pihole,production_db,mysql:8.0,db_*"
 $exclude_line
+
+# [ENABLE_PLATFORM_CHECK]
+# Before an update is pulled, check that the registry has a build for this
+# host's platform (for example linux/arm64). Without one the update is skipped:
+# nothing is pulled and the image in use stays.
+# Set to 'true' to enable, 'false' to disable.
+ENABLE_PLATFORM_CHECK=$ENABLE_PLATFORM_CHECK
 
 # [LOG_FILE]
 # The primary log file where operational events are recorded.
@@ -795,20 +803,78 @@ check_update() {
     fi
 }
 
+# The platform this host runs images for: os/arch, plus the variant on 32-bit
+# ARM, where armv6 and armv7 are different machines.
+host_platform() {
+    local os arch variant=""
+    os=$(docker version --format '{{.Server.Os}}' 2>/dev/null)
+    arch=$(docker version --format '{{.Server.Arch}}' 2>/dev/null)
+    if [ "$arch" = "arm" ]; then
+        case "$(uname -m)" in
+            armv5*) variant="v5" ;;
+            armv6*) variant="v6" ;;
+            *) variant="v7" ;;
+        esac
+    fi
+    echo "$os/$arch${variant:+/$variant}"
+}
+
+# The platforms a registry image is built for, one per line (os/arch[/variant]).
+# A multi-platform image lists them; a single-platform image names its own in
+# its config. Attestation entries (unknown/unknown) are not platforms.
+remote_platforms() {
+    local img="$1" listing config os arch variant
+    listing=$(docker buildx imagetools inspect "$img" 2>/dev/null) || return 1
+    if echo "$listing" | grep -qE '^[[:space:]]+Platform:'; then
+        echo "$listing" | awk '$1 == "Platform:" && $2 !~ /^unknown\// {print $2}'
+        return 0
+    fi
+    config=$(docker buildx imagetools inspect "$img" --format '{{json .Image}}' 2>/dev/null) || return 1
+    os=$(echo "$config" | grep -m1 -oE '"os": *"[^"]*"' | cut -d'"' -f4)
+    arch=$(echo "$config" | grep -m1 -oE '"architecture": *"[^"]*"' | cut -d'"' -f4)
+    variant=$(echo "$config" | grep -m1 -oE '"variant": *"[^"]*"' | cut -d'"' -f4)
+    [ -n "$os" ] && [ -n "$arch" ] || return 1
+    echo "$os/$arch${variant:+/$variant}"
+}
+
+# Whether one of the platforms offered runs on this host. os and architecture
+# must be the same. On 32-bit ARM a variant up to the host's own runs (armv7
+# runs armv6 images); other variants (arm64's v8, amd64's v2/v3) are not compared.
+platform_offered() {
+    local host="$1" offered="$2" h_os h_arch h_var o_os o_arch o_var p
+    IFS=/ read -r h_os h_arch h_var <<< "$host"
+    while IFS= read -r p; do
+        [ -z "$p" ] && continue
+        IFS=/ read -r o_os o_arch o_var <<< "$p"
+        [ "$o_os" = "$h_os" ] && [ "$o_arch" = "$h_arch" ] || continue
+        if [ "$h_arch" = "arm" ] && [[ "${o_var#v}" =~ ^[0-9]+$ ]] && [[ "${h_var#v}" =~ ^[0-9]+$ ]] \
+            && [ "${o_var#v}" -gt "${h_var#v}" ]; then
+            continue
+        fi
+        return 0
+    done <<< "$offered"
+    return 1
+}
+
 check_images() {
     local force_check_only="${1:-false}"
     local target="${2:-}"
-    
+
     if [ -n "$target" ]; then
         log_message "[INFO] Scanning local Docker images targeting: '$target'..."
     else
         log_message "[INFO] Scanning local Docker images against remote manifests..."
     fi
-    
+
     local update_count=0
+    local platform_skips=0
     local images_to_update=()
     local containers_to_recreate=()
-    
+    local this_platform=""
+    if [[ "$ENABLE_PLATFORM_CHECK" == "true" || "$ENABLE_PLATFORM_CHECK" == true ]]; then
+        this_platform=$(host_platform)
+    fi
+
     for img in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -v '<none>'); do
         if [ -n "$target" ]; then
             local matched=false
@@ -851,6 +917,20 @@ check_images() {
             log_message "[INFO] SKIP: $img: (No remote digest found. Locally built or private?)"
         else
             log_message "[INFO] OK: $img: CURRENT"
+        fi
+
+        # An update built only for other platforms pulls without complaint and
+        # fails when its container starts. It is skipped instead: nothing is
+        # pulled, and the image in use stays.
+        if [ "$has_update" = true ] && [ -n "$this_platform" ]; then
+            local offered shown
+            offered=$(remote_platforms "$img")
+            shown="${offered//$'\n'/, }"
+            if ! platform_offered "$this_platform" "$offered"; then
+                log_message "[WARNING] SKIP: $img: the update has no $this_platform build (registry offers: ${shown:-nothing readable}). Not pulled; the current image stays."
+                has_update=false
+                ((platform_skips++))
+            fi
         fi
 
         if [ "$has_update" = true ]; then
@@ -989,6 +1069,8 @@ check_images() {
         else
             log_message "[INFO] Image update skipped."
         fi
+    elif [ "$platform_skips" -gt 0 ]; then
+        log_message "[INFO] No updates to apply: $platform_skips update(s) skipped, built for other platforms only."
     else
         log_message "[INFO] SUCCESS: All local images are current."
     fi

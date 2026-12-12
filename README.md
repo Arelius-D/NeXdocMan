@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Arelius-D/NeXdocMan?label=release&color=blue)](https://github.com/Arelius-D/NeXdocMan/releases) [![License](https://img.shields.io/github/license/Arelius-D/NeXdocMan)](https://github.com/Arelius-D/NeXdocMan/blob/main/LICENSE) [![Platform](https://img.shields.io/badge/Platform-Debian-%23A81D33.svg?logo=debian&logoColor=white)](#) [![Shell](https://img.shields.io/badge/Shell-Bash-%234EAA25.svg?logo=gnubash&logoColor=white)](#) [![Docker](https://img.shields.io/badge/Manages-Docker_%2B_Compose-%230db7ed.svg?logo=docker&logoColor=white)](#)
 
-> **Version:** v3.2  
+> **Version:** v3.3  
 > **Core Philosophy:** "Deploy, Maintain, and Prune—Silently and Cleanly."
 
 ## 1. What is NeXdocMan?
@@ -44,6 +44,7 @@ Pulling a new image doesn't automatically update your running containers.
 
 - **The Problem:** You pull a new image, but your container continues to run the old, potentially vulnerable version until you manually restart/recreate it.
 - **The NeXdocMan Solution:** NeXdocMan intelligently maps running containers to their images. When an update is pulled, it offers to automatically recreate the affected containers. For Compose-managed services, it performs a seamless `up -d --no-deps` swap, ensuring the new image is applied without losing your configuration or volumes.
+- **Platform-Safe:** Before pulling, NeXdocMan checks that the update is built for your host's platform (for example `linux/arm64` on a Raspberry Pi). A publisher who drops your platform from a tag no longer takes your container down: the update is skipped, the image you run stays, and the log says why. See `[ENABLE_PLATFORM_CHECK]`.
 
 ### E. Self-Maintaining Core (Utility Updates)
 
@@ -158,6 +159,29 @@ EXCLUDE_CONTAINERS="production_*,node:*"
 
 ---
 
+### `[ENABLE_PLATFORM_CHECK]` (Platform-Safe Updates)
+
+**Only pull an update that is built for this host's platform.**
+
+```ini
+ENABLE_PLATFORM_CHECK=true
+```
+
+**How it works:**
+- Before an image is pulled, NeXdocMan reads the platforms the registry holds for it: the list of a multi-platform image, or the platform a single-platform image names in its config.
+- The update is pulled only when one of them matches your host: the same OS and architecture (`linux/amd64`, `linux/arm64`, ...). On 32-bit ARM, an older variant counts as a match (an `armv7` host runs `arm/v6` images), a newer one does not.
+- No match: the update is skipped. Nothing is pulled, the container keeps its current image, and the log names what the registry offered instead:
+
+```text
+[WARNING] SKIP: example/app:latest: the update has no linux/arm64 build (registry offers: linux/amd64). Not pulled; the current image stays.
+```
+
+**Why this exists:** Docker pulls an image built for another platform without complaint, and a container recreated from it never starts (`exec format error`). That happens when a publisher republishes a tag for fewer platforms than before.
+
+Set it to `false` to pull every update regardless of platform, for example when you deliberately run foreign images under emulation.
+
+---
+
 ### `[LOG_LEVEL]` (Verbosity Control)
 
 **Control what gets written to `nexdocman.log`.**
@@ -207,7 +231,7 @@ _From that point forward, you simply type `nexdocman` anywhere in your terminal.
 **Option A: Using curl**
 
 ```bash
-curl -L https://github.com/Arelius-D/NeXdocMan/releases/download/v3.2/NeXdocMan.tar.gz -o NeXdocMan.tar.gz && \
+curl -L https://github.com/Arelius-D/NeXdocMan/releases/download/v3.3/NeXdocMan.tar.gz -o NeXdocMan.tar.gz && \
 tar -xzvf NeXdocMan.tar.gz && cd NeXdocMan && \
 sudo chmod +x nexdocman.sh && sudo ./nexdocman.sh -d && \
 cd .. && rm -rf NeXdocMan NeXdocMan.tar.gz
@@ -216,7 +240,7 @@ cd .. && rm -rf NeXdocMan NeXdocMan.tar.gz
 **Option B: Using wget**
 
 ```bash
-wget https://github.com/Arelius-D/NeXdocMan/releases/download/v3.2/NeXdocMan.tar.gz && \
+wget https://github.com/Arelius-D/NeXdocMan/releases/download/v3.3/NeXdocMan.tar.gz && \
 tar -xzvf NeXdocMan.tar.gz && cd NeXdocMan && \
 sudo chmod +x nexdocman.sh && sudo ./nexdocman.sh -d && \
 cd .. && rm -rf NeXdocMan NeXdocMan.tar.gz
@@ -236,7 +260,7 @@ nexdocman
 
 ```text
 ==================================================
- 🐳 NeXdocMan - Docker Manager (v3.2)
+ 🐳 NeXdocMan - Docker Manager (v3.3)
 ==================================================
 
  [Core Operations]
