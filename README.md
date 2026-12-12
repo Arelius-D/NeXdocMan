@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Arelius-D/NeXdocMan?label=release&color=blue)](https://github.com/Arelius-D/NeXdocMan/releases) [![License](https://img.shields.io/github/license/Arelius-D/NeXdocMan)](https://github.com/Arelius-D/NeXdocMan/blob/main/LICENSE) [![Platform](https://img.shields.io/badge/Platform-Debian-%23A81D33.svg?logo=debian&logoColor=white)](#) [![Shell](https://img.shields.io/badge/Shell-Bash-%234EAA25.svg?logo=gnubash&logoColor=white)](#) [![Docker](https://img.shields.io/badge/Manages-Docker_%2B_Compose-%230db7ed.svg?logo=docker&logoColor=white)](#)
 
-> **Version:** v3.3  
+> **Version:** v3.3.1  
 > **Core Philosophy:** "Deploy, Maintain, and Prune—Silently and Cleanly."
 
 ## 1. What is NeXdocMan?
@@ -231,7 +231,7 @@ _From that point forward, you simply type `nexdocman` anywhere in your terminal.
 **Option A: Using curl**
 
 ```bash
-curl -L https://github.com/Arelius-D/NeXdocMan/releases/download/v3.3/NeXdocMan.tar.gz -o NeXdocMan.tar.gz && \
+curl -L https://github.com/Arelius-D/NeXdocMan/releases/download/v3.3.1/NeXdocMan.tar.gz -o NeXdocMan.tar.gz && \
 tar -xzvf NeXdocMan.tar.gz && cd NeXdocMan && \
 sudo chmod +x nexdocman.sh && sudo ./nexdocman.sh -d && \
 cd .. && rm -rf NeXdocMan NeXdocMan.tar.gz
@@ -240,7 +240,7 @@ cd .. && rm -rf NeXdocMan NeXdocMan.tar.gz
 **Option B: Using wget**
 
 ```bash
-wget https://github.com/Arelius-D/NeXdocMan/releases/download/v3.3/NeXdocMan.tar.gz && \
+wget https://github.com/Arelius-D/NeXdocMan/releases/download/v3.3.1/NeXdocMan.tar.gz && \
 tar -xzvf NeXdocMan.tar.gz && cd NeXdocMan && \
 sudo chmod +x nexdocman.sh && sudo ./nexdocman.sh -d && \
 cd .. && rm -rf NeXdocMan NeXdocMan.tar.gz
@@ -260,7 +260,7 @@ nexdocman
 
 ```text
 ==================================================
- 🐳 NeXdocMan - Docker Manager (v3.3)
+ 🐳 NeXdocMan - Docker Manager (v3.3.1)
 ==================================================
 
  [Core Operations]

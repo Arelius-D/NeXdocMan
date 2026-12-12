@@ -4,7 +4,7 @@
 UTILITY_NAME="NeXdocMan"
 SCRIPT_FILE_NAME=$(basename "$0")
 SCRIPT_NAME=$(basename "$0" .sh)
-VERSION="v3.3"
+VERSION="v3.3.1"
 UTILITY_DIR=${UTILITY_DIR:-"$(dirname "$(realpath "$0")")"}
 LOG_DIR="/var/log/$UTILITY_NAME"
 LOG_FILE="$LOG_DIR/${SCRIPT_NAME}.log"
@@ -492,7 +492,7 @@ update_utility() {
         local tmp_dir
         tmp_dir=$(mktemp -d)
         
-        if ! curl -L "$download_url" -o "$tmp_dir/NeXdocMan.tar.gz"; then
+        if ! curl -fsSL "$download_url" -o "$tmp_dir/NeXdocMan.tar.gz"; then
             log_message "[ERROR] Failed to download update."
             rm -rf "$tmp_dir"
             return 1
